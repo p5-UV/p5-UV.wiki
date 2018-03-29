@@ -166,8 +166,8 @@ data_ptr->self = sv_bless(
     /* class above is an SV containing the class name passed in from ->new */
 );
 
-/* get the self */
-
+/* We'd return the invocant to Perl land via: */
+return SvREFCNT_inc( (SV *)(data_ptr->self) );
 
 ```
 
