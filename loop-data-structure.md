@@ -18,6 +18,10 @@ typedef struct loop_data_s {
 
 * [Attributes](#attributes)
   * [callbacks](#callbacks)
+  * [closed](#closed)
+  * [events](#events)
+  * [is_default](#is\_default)
+  * [self](#self)
 
 # Attributes
 
@@ -68,3 +72,103 @@ sub set_loop_walk_callback {
 }
 
 ```
+
+## closed
+
+```c
+
+/* get our data_ptr */
+loop_data_t *data_ptr = (loop_data_t *)(loop->data);
+
+/* is this loop closed? */
+if (data_ptr->closed) {
+    warn("This loop is closed already!!!");
+}
+
+data_ptr->closed = 1; /* set the value to true */
+data_ptr->closed = 0; /* set the value to false */
+
+```
+
+The closed attribute just lets us know if the current loop has already been closed. It is a boolean attribute that should only be set to ```1``` or ```0```. The default value is false (```0```).
+
+## events
+
+```c
+
+/* get our data_ptr */
+loop_data_t *data_ptr = (loop_data_t *)(loop->data);
+
+/* Add an event to listen for */
+av_push(data_ptr->events, newSVpv("walk", 0));
+
+```
+
+We use the events array to keep a known list of events that this object should listen for and possibly have a callback for. We allow this array to be edited on the Perl side via a reference. This allows us to mix and match working on the data structure in Perl and C. In Perl, we'd do something akin to:
+
+```perl
+
+sub add_loop_event {
+    my ($loop, $event) = @_;
+    return undef unless $event;
+    my $events;
+
+    my $err = do { # catch
+        local $@;
+        eval {
+            $events = $loop->_events();
+            # this die should never happen:
+            die("Invalid events array") unless $events && CORE::ref($events) eq 'ARRAY';
+            1;
+        }; # try
+        $@;
+    };
+    Carp::croak("Unable to grab events: $err") if ($err);
+
+    # add an event to the array if it doesn't already exist!
+    unless (grep {$_ eq $event} @{$events}) {
+        push @{$events}, $event;
+    }
+}
+
+```
+
+## is_default
+
+```c
+
+/* get our data_ptr */
+loop_data_t *data_ptr = (loop_data_t *)(loop->data);
+
+/* is this loop the default UV loop? */
+if (data_ptr->is_default) {
+    warn("This loop is the default loop");
+}
+
+data_ptr->is_default = 1; /* set the value to true */
+data_ptr->is_default = 0; /* set the value to false */
+
+```
+
+The is_default attribute just lets us know if the current loop is the same as what you would get from calling [uv_loop_default](http://docs.libuv.org/en/v1.x/loop.html#c.uv_default_loop). It is a boolean attribute that should only be set to ```1``` or ```0```. The default value is false (```0```).
+
+## self
+
+```c
+
+/* get our data_ptr */
+loop_data_t *data_ptr = (loop_data_t *)(loop->data);
+
+/* set the self */
+data_ptr->self = sv_bless(
+    newRV_noinc(newSViv(PTR2IV(loop))),
+    gv_stashsv(class, GV_ADD)
+    /* class above is an SV containing the class name passed in from ->new */
+);
+
+/* get the self */
+
+
+```
+
+The self attribute is the most complex of our attributes. It allows us to return the given loop back to Perl user-land more easily for things like providing the invocant to a callback and whatnot.
