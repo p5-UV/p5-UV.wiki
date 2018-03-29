@@ -7,3 +7,5 @@ This means we can create our own structure and store meta-data about the loop th
 It will look something like this:
 
 [[images/loop_straight_C.png]]
+
+Here's the documentation for our [loop data structure](loop-data-structure)
