@@ -193,7 +193,7 @@ This will initialize all of our [attributes](#attributes) listed above after all
 
 # Destructors
 
-Again, the same disclaimer about the fact that I _know_ this isn't C remains in place.
+Again, the same disclaimer about the fact that I _know_ this is C remains in place.
 
 ## loop_data_destroy
 
