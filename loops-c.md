@@ -41,7 +41,7 @@ Yes, I know. This is C and we don't have OO in C. However, handling the creation
 /* the class is just the class name, most likely always "UV::Loop" */
 SV *class = newSVpv("UV::Loop", 8);
 int want_default = 0;
-uv_loop_t *loop = loop_new(pTHX_ class, want_default);
+uv_loop_t *loop = loop_new(aTHX_ class, want_default);
 ```
 
 This function creates a new ```uv_loop_t``` pointer or grabs the current ```uv_default_loop```. It ensures there's a new [loop_data_t *](loop-data-C) pointer and makes sure it's in the [data](#data) attribute.
@@ -49,4 +49,4 @@ This function creates a new ```uv_loop_t``` pointer or grabs the current ```uv_d
 
 # Destructors
 
-Again, the same disclaimer about the fact that I _know_ this is C remains in place. 
+Again, the same disclaimer about the fact that I _know_ this is C remains in place.
