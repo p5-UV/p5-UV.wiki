@@ -22,6 +22,10 @@ typedef struct loop_data_s {
   * [events](#events)
   * [is_default](#is\_default)
   * [self](#self)
+* [Constructors](#constructors)
+  * [loop_data_new](#loop_data_new)
+* [Destructors](#destructors)
+  * [loop_data_destroy](#loop_data_destroy)
 
 # Attributes
 
@@ -172,3 +176,31 @@ return SvREFCNT_inc( (SV *)(data_ptr->self) );
 ```
 
 The self attribute is the most complex of our attributes. It allows us to return the given loop back to Perl user-land more easily for things like providing the invocant to a callback and whatnot.
+
+# Constructors
+
+Yes, I know. This is C and we don't have OO in C. However, handling the creation and initialization in one function seemed like a good idea and to call such a function a constructor is what I wanted to do, so get over it. :)
+
+To create a new ```loop_data_t``` pointer, we've got a convenience function to initialize the data pointer object for you.
+
+## loop_data_new
+
+```c
+loop_data_t *data_ptr = loop_data_new(aTHX);
+```
+
+This will initialize all of our [attributes](#attributes) listed above after allocating enough space for the data structure.
+
+# Destructors
+
+Again, the same disclaimer about the fact that I _know_ this isn't C remains in place.
+
+## loop_data_destroy
+
+```c
+loop_data_t *data_ptr = (loop_data_t *)(loop->data);
+loop_data_destroy(aTHX data_ptr);
+loop->data = NULL;
+```
+
+Rather than worrying about destroying the data properly in every place in which you might want/need to do so, we have a convenience function that frees up all of the [attributes](#attributes) listed above as well as the memory allocated for the data structure itself.

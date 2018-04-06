@@ -8,4 +8,4 @@ It will look something like this:
 
 [[images/loop_straight_C.png]]
 
-Here's the documentation for our [loop data structure](loop-data-structure)
+Here's the documentation for our [loop data structure](loop-data-C)
