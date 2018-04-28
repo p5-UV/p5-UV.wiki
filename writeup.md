@@ -1,4 +1,4 @@
-For a loop, we'll be dealing with two structures as described below:
+For a loop, we'll be dealing with two C structures as described below:
 
 ```ascii
 +-----------------------+          +-----------------------------+
@@ -44,4 +44,12 @@ loop->data = data_ptr;
 ```
 
 So, now you're wondering why we'd bother with a reference to each structure
-from the other in such a way. Given t
+from the other in such a way.
+
+Given any ```uv_loop_t *loop``` we should be able to access our meta-data
+struct ```loop_data_t *data_ptr``` via ```data_ptr = (loop_data_t *)(loop->data)```.
+
+Given any ```loop_data_t *data_ptr``` we should be able to return the Perl
+blessed pointer object back to the user (sameness is required for providing
+the proper invocant to callbacks, etc.). We provide that back to the user as
+a reference: ```return SvREFCNT_inc( (SV *)(data_ptr->self) );```
