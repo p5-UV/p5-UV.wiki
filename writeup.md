@@ -46,10 +46,5 @@ loop->data = data_ptr;
 So, now you're wondering why we'd bother with a reference to each structure
 from the other in such a way.
 
-Given any ```uv_loop_t *loop``` we should be able to access our meta-data
-struct ```loop_data_t *data_ptr``` via ```data_ptr = (loop_data_t *)(loop->data)```.
-
-Given any ```loop_data_t *data_ptr``` we should be able to return the Perl
-blessed pointer object back to the user (sameness is required for providing
-the proper invocant to callbacks, etc.). We provide that back to the user as
-a reference: ```return SvREFCNT_inc( (SV *)(data_ptr->self) );```
+1. The first reason is, or should be, obvious. Given any ```uv_loop_t *loop``` we should be able to access our meta-data struct ```loop_data_t *data_ptr``` via ```data_ptr = (loop_data_t *)(loop->data)```.
+1. The second is a bit more opaque. We sometimes need to return the very object reference we're working with. This happens in callbacks when we provide the invocant, etc. In these situations, we can't rely on the built-in ```T_PTROBJ``` as it re-calculates the ```newSViv(PTR2IV(loop))``` pattern and generates a different pointer object reference. Sameness is required in these situations, so we control it by storing our own. We return this as the invocant via: ```return SvREFCNT_inc( (SV *)(data_ptr->self) );```
