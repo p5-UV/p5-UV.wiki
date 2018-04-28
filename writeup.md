@@ -1,3 +1,16 @@
+For a loop, we'll be dealing with two structures as described below:
+
+```ascii
++-----------------------+          +-----------------------------+
+|    uv_loop_t          | <----    |    loop_data_t              |
++-----------------------+    --\-> +-----------------------------+
+|    ...                |   /   --*| SV *self                    |
+|    ...                |  /       | SV *user_data               |
+|    ...                | |        | SV *_on_walk                |
+|    void *data         | *        | int is_default              |
++-----------------------+          +-----------------------------+
+```
+
 Given any of the following scenarios:
 
 ```perl
@@ -28,18 +41,7 @@ data_ptr->self = sv_bless(
     gv_stashsv(classname, GV_ADD)
 );
 loop->data = data_ptr;
-
 ```
 
-```ASCII
-+-----------------------+          +-----------------------------+
-|    uv_loop_t          | <----    |    loop_data_t              |
-+-----------------------+    --\-> +-----------------------------+
-|    ...                |   /   --*| SV *self                    |
-|    ...                |  /       | SV *user_data               |
-|    ...                | |        | SV *_on_walk                |
-|    void *data         | *        | int is_default              |
-+-----------------------+          +-----------------------------+
-```
-
-So, now you're wondering why we'd bother linking the two
+So, now you're wondering why we'd bother with a reference to each structure
+from the other in such a way. Given t
