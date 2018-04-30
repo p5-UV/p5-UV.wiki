@@ -72,13 +72,13 @@ static uv_loop_t* get_loop_singleton(pTHX)
             croak("Cannot allocate space for loop data.");
         }
         data_ptr->self = sv_bless(
-            newRV_noinc(newSViv(PTR2IV(loop))),
+            newRV_noinc(newSViv(PTR2IV(default_loop))),
             gv_stashsv(newSVpv("UV::Loop", 8), GV_ADD)
         );
         data_ptr->is_default = 1;
         data_ptr->user_data = NULL;
         data_ptr->on_walk = NULL;
-        loop->data = data_ptr;
+        default_loop->data = data_ptr;
     }
     return default_loop;
 }
