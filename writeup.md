@@ -1,14 +1,15 @@
 For a loop, we'll be dealing with two C structures as described below:
 
-```ascii
-+-----------------------+          +-----------------------------+
-|    uv_loop_t          | <----    |    loop_data_t              |
-+-----------------------+    --\-> +-----------------------------+
-|    ...                |   /   --*| SV *self                    |
-|    ...                |  /       | SV *user_data               |
-|    ...                | |        | SV *_on_walk                |
-|    void *data         | *        | int is_default              |
-+-----------------------+          +-----------------------------+
+```
++-----------------------+          +-----------------------+
+|    uv_loop_t          | <----    |    loop_data_t        |
++-----------------------+    --\-> +-----------------------+
+|    ...                |   /   --*| SV *self              |
+|    ...                |  /       | SV *user_data         |
+|    ...                | |        | SV *on_walk           |
+|    ...                | |        | int is_default        |
+|    void *data         | *        | PerlInterpreter *perl |
++-----------------------+          +-----------------------+
 ```
 
 Given any of the following scenarios:
@@ -50,6 +51,7 @@ from the other in such a way.
 1. The second is a bit more opaque. We sometimes need to return the very object reference we're working with. This happens in callbacks when we provide the invocant, etc. In these situations, we can't rely on the built-in ```T_PTROBJ``` as it re-calculates the ```newSViv(PTR2IV(loop))``` pattern and generates a different pointer object reference. Sameness is required in these situations, so we control it by storing our own. We return this as the invocant via: ```return SvREFCNT_inc( (SV *)(data_ptr->self) );```
 
 Now that we understand that part, let's explain how we deal with the default loop singleton.
+We store a global variable ```default_loop``` but we never use the variable directly, we use: ```get_loop_singleton(aTHX)```
 
 ```c
 static uv_loop_t *default_loop;
@@ -66,7 +68,7 @@ static uv_loop_t* get_loop_singleton(pTHX)
             croak("Error getting a new default loop");
         }
         data_ptr = (loop_data_t *)malloc(sizeof(loop_data_t));
-        if (NULL == data_ptr) {
+        if (!data_ptr) {
             croak("Cannot allocate space for loop data.");
         }
         data_ptr->self = sv_bless(
@@ -75,8 +77,54 @@ static uv_loop_t* get_loop_singleton(pTHX)
         );
         data_ptr->is_default = 1;
         data_ptr->user_data = NULL;
-        data_ptr->_on_walk = NULL;
+        data_ptr->on_walk = NULL;
     }
     return default_loop;
 }
+```
+
+Later on, in our actual XS Perl bindings, we provide the singleton object to the Perl ```UV::``` namespace via:
+
+```c
+MODULE = UV             PACKAGE = UV            PREFIX = p5uv_
+
+PROTOTYPES: ENABLE
+
+SV *p5uv_loop(...)
+    ALIAS:
+        UV::default_loop = 1
+    PPCODE:
+        uv_loop_t *loop = get_loop_singleton(aTHX);
+        loop_data_t *data_ptr = (loop_data_t *)(loop->data);
+        PERL_UNUSED_VAR(ix);
+        if (loop && data_ptr && SvROK(data_ptr->self)) {
+            PUSHs(SvREFCNT_inc((SV *)(data_ptr->self)));
+        }
+        else {
+            croak("Cannot get information about the default loop");
+            PUSHs(sv_newmortal());
+        }
+```
+
+And we repeat ourselves for the ```UV::Loop``` namespace:
+
+```c
+MODULE = UV             PACKAGE = UV::Loop      PREFIX = p5uv_loop_
+
+PROTOTYPES: ENABLE
+
+SV *p5uv_loop_default(...)
+    ALIAS:
+        UV::Loop::default_loop = 1
+    PPCODE:
+        uv_loop_t *loop = get_loop_singleton(aTHX);
+        loop_data_t *data_ptr = (loop_data_t *)(loop->data);
+        PERL_UNUSED_VAR(ix);
+        if (loop && data_ptr && SvROK(data_ptr->self)) {
+            PUSHs(SvREFCNT_inc((SV *)(data_ptr->self)));
+        }
+        else {
+            croak("Cannot get information about the default loop");
+            PUSHs(sv_newmortal());
+        }
 ```
