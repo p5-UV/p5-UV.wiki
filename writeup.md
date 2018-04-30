@@ -78,6 +78,7 @@ static uv_loop_t* get_loop_singleton(pTHX)
         data_ptr->is_default = 1;
         data_ptr->user_data = NULL;
         data_ptr->on_walk = NULL;
+        loop->data = data_ptr;
     }
     return default_loop;
 }
