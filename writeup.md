@@ -1,3 +1,11 @@
+# LOOPS
+
+Loops will be the basic object we're dealing with. My guess is that users will be dealing with the default loop structure 99% of the time, but there does exist a way to generate a non-default loop if you need to loop in another thread or something.
+
+Let's start by breaking down the structures behind the loop object.
+
+## TWO STRUCTURES
+
 For a loop, we'll be dealing with two C structures as described below:
 
 ```
@@ -11,6 +19,15 @@ For a loop, we'll be dealing with two C structures as described below:
 |    void *data         | *        | PerlInterpreter *perl |
 +-----------------------+          +-----------------------+
 ```
+
+### TWO-WAY LINK
+
+So, now you're wondering why we'd bother with a reference to each structure from the other in such a way.
+
+1. The first reason is, or should be, obvious. Given any ```uv_loop_t *loop``` we should be able to access our meta-data struct ```loop_data_t *data_ptr``` via ```data_ptr = (loop_data_t *)(loop->data)```.
+1. The second is a bit more opaque. We sometimes need to return the very object reference we're working with. This happens in callbacks when we provide the invocant, etc. In these situations, we can't rely on the built-in ```T_PTROBJ``` as it re-calculates the ```newSViv(PTR2IV(loop))``` pattern and generates a different pointer object reference. Sameness is required in these situations, so we control it by storing our own. We return this as the invocant via: ```return SvREFCNT_inc( (SV *)(data_ptr->self) );```
+
+## C TO PERL
 
 Given any of the following scenarios:
 
@@ -44,27 +61,22 @@ data_ptr->self = sv_bless(
 loop->data = data_ptr;
 ```
 
-So, now you're wondering why we'd bother with a reference to each structure
-from the other in such a way.
+## DEFAULT LOOP SINGLETON
 
-1. The first reason is, or should be, obvious. Given any ```uv_loop_t *loop``` we should be able to access our meta-data struct ```loop_data_t *data_ptr``` via ```data_ptr = (loop_data_t *)(loop->data)```.
-1. The second is a bit more opaque. We sometimes need to return the very object reference we're working with. This happens in callbacks when we provide the invocant, etc. In these situations, we can't rely on the built-in ```T_PTROBJ``` as it re-calculates the ```newSViv(PTR2IV(loop))``` pattern and generates a different pointer object reference. Sameness is required in these situations, so we control it by storing our own. We return this as the invocant via: ```return SvREFCNT_inc( (SV *)(data_ptr->self) );```
-
-Now that we understand that part, let's explain how we deal with the default loop singleton.
-We store a global variable ```default_loop``` but we never use the variable directly, we use: ```get_loop_singleton(aTHX)```
+We store a global variable ```_default_loop``` but we never use the variable directly, we use: ```p5uv_loop__singleton(aTHX)```
 
 ```c
-static uv_loop_t *default_loop;
-static uv_loop_t* get_loop_singleton(pTHX)
+static uv_loop_t *_default_loop;
+static uv_loop_t* p5uv_loop__singleton(pTHX)
 {
     loop_data_t *data_ptr;
     /*
        if we don't yet have the default loop, or it has been destroyed, let's
        ask libuv to give us a new one and set it up.
     */
-    if (!default_loop) {
-        default_loop = uv_default_loop();
-        if (!default_loop) {
+    if (!_default_loop) {
+        _default_loop = uv__default_loop();
+        if (!_default_loop) {
             croak("Error getting a new default loop");
         }
         data_ptr = (loop_data_t *)malloc(sizeof(loop_data_t));
@@ -72,17 +84,19 @@ static uv_loop_t* get_loop_singleton(pTHX)
             croak("Cannot allocate space for loop data.");
         }
         data_ptr->self = sv_bless(
-            newRV_noinc(newSViv(PTR2IV(default_loop))),
+            newRV_noinc(newSViv(PTR2IV(_default_loop))),
             gv_stashsv(newSVpv("UV::Loop", 8), GV_ADD)
         );
         data_ptr->is_default = 1;
         data_ptr->user_data = NULL;
         data_ptr->on_walk = NULL;
-        default_loop->data = data_ptr;
+        _default_loop->data = data_ptr;
     }
-    return default_loop;
+    return _default_loop;
 }
 ```
+
+### UV:: NAMESPACE ACCESSORS
 
 Later on, in our actual XS Perl bindings, we provide the singleton object to the Perl ```UV::``` namespace via:
 
@@ -95,17 +109,19 @@ SV *p5uv_loop(...)
     ALIAS:
         UV::default_loop = 1
     PPCODE:
-        uv_loop_t *loop = get_loop_singleton(aTHX);
+        uv_loop_t *loop = p5uv_loop__singleton(aTHX);
         loop_data_t *data_ptr = (loop_data_t *)(loop->data);
         PERL_UNUSED_VAR(ix);
         if (loop && data_ptr && SvROK(data_ptr->self)) {
-            PUSHs(SvREFCNT_inc((SV *)(data_ptr->self)));
+            PUSHs((SV *)(data_ptr->self));
         }
         else {
             croak("Cannot get information about the default loop");
             PUSHs(sv_newmortal());
         }
 ```
+
+### UV::Loop NAMESPACE ACCESSORS
 
 And we repeat ourselves for the ```UV::Loop``` namespace:
 
@@ -118,11 +134,11 @@ SV *p5uv_loop_default(...)
     ALIAS:
         UV::Loop::default_loop = 1
     PPCODE:
-        uv_loop_t *loop = get_loop_singleton(aTHX);
+        uv_loop_t *loop = p5uv_loop__singleton(aTHX);
         loop_data_t *data_ptr = (loop_data_t *)(loop->data);
         PERL_UNUSED_VAR(ix);
         if (loop && data_ptr && SvROK(data_ptr->self)) {
-            PUSHs(SvREFCNT_inc((SV *)(data_ptr->self)));
+            PUSHs((SV *)(data_ptr->self));
         }
         else {
             croak("Cannot get information about the default loop");
