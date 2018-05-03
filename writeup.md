@@ -63,35 +63,47 @@ loop->data = data_ptr;
 
 ## DEFAULT LOOP SINGLETON
 
-We store a global variable ```_default_loop``` but we never use the variable directly, we use: ```p5uv_loop__singleton(aTHX)```
+We store a global variable ```_default_loop``` but we never use the variable directly, we use: ```loop_singleton(aTHX)```
 
 ```c
 static uv_loop_t *_default_loop;
-static uv_loop_t* p5uv_loop__singleton(pTHX)
+static loop_data_t *loop_data_init(pTHX)
+{
+    loop_data_t *data_ptr;
+    Newx(data_ptr, 1, loop_data_t);
+    if (NULL == data_ptr) {
+        croak("Unable to allocate space for loop metadata");
+    }
+    data_ptr->is_default = 0;
+    data_ptr->user_data = newSV(0); /* undef */
+    data_ptr->on_walk = newSV(0); /* undef */
+    data_ptr->self = newSV(0); /* undef */
+    return data_ptr;
+}
+static uv_loop_t *loop_singleton(pTHX)
 {
     loop_data_t *data_ptr;
     /*
        if we don't yet have the default loop, or it has been destroyed, let's
        ask libuv to give us a new one and set it up.
     */
-    if (!_default_loop) {
-        _default_loop = uv__default_loop();
-        if (!_default_loop) {
-            croak("Error getting a new default loop");
-        }
-        data_ptr = (loop_data_t *)malloc(sizeof(loop_data_t));
-        if (!data_ptr) {
-            croak("Cannot allocate space for loop data.");
-        }
-        data_ptr->self = sv_bless(
-            newRV_noinc(newSViv(PTR2IV(_default_loop))),
-            gv_stashsv(newSVpv("UV::Loop", 8), GV_ADD)
-        );
-        data_ptr->is_default = 1;
-        data_ptr->user_data = NULL;
-        data_ptr->on_walk = NULL;
-        _default_loop->data = data_ptr;
+    if (_default_loop && loop->data && SvROK(loop->data)) {
+        /* We have a complete loop */
+        return _default_loop;
     }
+    /* We either don't have a good loop, or we have one without data */
+    data_ptr = loop_data_init();
+    _default_loop = uv_default_loop();
+    if (!_default_loop) {
+        Safefree(data_ptr);
+        croak("Error getting a new default loop");
+    }
+    data_ptr->self = sv_bless(
+        newRV_noinc(newSViv(PTR2IV(_default_loop))),
+        gv_stashpv("UV::Loop", GV_ADD)
+    );
+    data_ptr->is_default = 1;
+    _default_loop->data = data_ptr;
     return _default_loop;
 }
 ```
@@ -109,7 +121,7 @@ SV *p5uv_loop(...)
     ALIAS:
         UV::default_loop = 1
     PPCODE:
-        uv_loop_t *loop = p5uv_loop__singleton(aTHX);
+        uv_loop_t *loop = loop_singleton(aTHX);
         loop_data_t *data_ptr = (loop_data_t *)(loop->data);
         PERL_UNUSED_VAR(ix);
         if (loop && data_ptr && SvROK(data_ptr->self)) {
@@ -134,7 +146,7 @@ SV *p5uv_loop_default(...)
     ALIAS:
         UV::Loop::default_loop = 1
     PPCODE:
-        uv_loop_t *loop = p5uv_loop__singleton(aTHX);
+        uv_loop_t *loop = loop_singleton(aTHX);
         loop_data_t *data_ptr = (loop_data_t *)(loop->data);
         PERL_UNUSED_VAR(ix);
         if (loop && data_ptr && SvROK(data_ptr->self)) {
