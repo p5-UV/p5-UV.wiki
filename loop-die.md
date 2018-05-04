@@ -185,3 +185,14 @@ Loop should already be gone. at t/loop_destruct.t line 16.
 C -- lib/UV.xs:189:XS_UV__Loop_DESTROY(): This isn't the default loop. FREE
 C -- lib/UV.xs:192:XS_UV__Loop_DESTROY(): Freeing the loop_data_t
 ```
+
+This is contrary to what I see when doing a simple Perl object with two subs, ```new``` and ```DESTROY```
+
+```
+$ perl foo.t 
+New Foo at lib/Foo.pm line 9.
+Should destroy foo here at foo.t line 9.
+Destroy Foo at lib/Foo.pm line 15.
+foo should already be destroyed at foo.t line 12.
+1..0
+```
