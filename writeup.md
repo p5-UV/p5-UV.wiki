@@ -65,7 +65,7 @@ loop->data = data_ptr;
 The difference between the singleton (default loop) and the constructor
 (non- default) loops will be that we push the singleton object onto the stack
 and it's not destructed until the end of the application. New non-default
-loops should be mortal and should die when their scope exits.
+loops should be mortal and should destruct when their scope exits.
 
 ## DEFAULT LOOP SINGLETON
 
