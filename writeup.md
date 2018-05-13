@@ -9,6 +9,7 @@ Let's start by breaking down the structures behind the loop object.
 For a loop, we'll be dealing with two C structures as described below:
 
 ```
+  defined in libUV                    our meta-data
 +-----------------------+          +-----------------------+
 |    uv_loop_t          | <----    |    loop_data_t        |
 +-----------------------+    --\-> +-----------------------+
