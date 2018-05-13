@@ -96,7 +96,7 @@ static loop_data_t *loop_data_init(pTHX)
 static uv_loop_t *loop_singleton(pTHX)
 {
     loop_data_t *data_ptr;
-    if (loop_complete(_default_loop)) {
+    if (loop_complete(aTHX_ _default_loop)) {
         return _default_loop;
     }
 
