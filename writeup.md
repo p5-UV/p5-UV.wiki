@@ -12,11 +12,11 @@ For a loop, we'll be dealing with two C structures as described below:
 +-----------------------+          +-----------------------+
 |    uv_loop_t          | <----    |    loop_data_t        |
 +-----------------------+    --\-> +-----------------------+
-|    ...                |   /   --*| SV *self              |
+|    ...                |   /   --*| SV *self  (weak?)     |
 |    ...                |  /       | SV *user_data         |
 |    ...                | |        | SV *on_walk           |
 |    ...                | |        | int is_default        |
-|    void *data         | *        | PerlInterpreter *perl |
+|    void *data         | *        |                       |
 +-----------------------+          +-----------------------+
 ```
 
@@ -54,10 +54,8 @@ loop_data_t *data_ptr;
    we'll allocate space and initialize here...
    Let's assume both structs have been setup correctly.
 */
-data_ptr->self = sv_bless(
-    newRV_noinc(newSViv(PTR2IV(loop))),
-    gv_stashsv(classname, GV_ADD)
-);
+data_ptr->self = newSV(0);
+sv_setref_pv(data_ptr->self, "UV::Loop", loop);
 loop->data = data_ptr;
 ```
 
@@ -66,42 +64,52 @@ loop->data = data_ptr;
 We store a global variable ```_default_loop``` but we never use the variable directly, we use: ```loop_singleton(aTHX)```
 
 ```c
-static uv_loop_t *_default_loop;
+static uv_loop_t *_default_loop = NULL;
+static int loop_complete(pTHX_ const uv_loop_t *loop)
+{
+    /*
+        Reasons a loop isn't complete:
+            !loop
+            !loop->data || !((loop_data_t *)(loop->data))
+            !SvOK((SV *)((loop_data_t *)(loop->data)))
+    */
+    if (!loop) return 0;
+    if (!loop->data) return 0;
+    /* now make sure the structures are good */
+    if (!((loop_data_t *)(loop->data))) return 0;
+    if (!SvOK((SV *)((loop_data_t *)(loop->data)))) return 0;
+    return 1;
+}
 static loop_data_t *loop_data_init(pTHX)
 {
     loop_data_t *data_ptr;
     Newx(data_ptr, 1, loop_data_t);
     if (NULL == data_ptr) {
-        croak("Unable to allocate space for loop metadata");
+        Perl_croak(aTHX_ "Unable to allocate space for loop metadata");
     }
     data_ptr->is_default = 0;
-    data_ptr->user_data = newSV(0); /* undef */
-    data_ptr->on_walk = newSV(0); /* undef */
-    data_ptr->self = newSV(0); /* undef */
+    data_ptr->user_data = NULL; /* undef */
+    data_ptr->on_walk = NULL; /* undef */
+    data_ptr->self = NULL; /* undef */
     return data_ptr;
 }
 static uv_loop_t *loop_singleton(pTHX)
 {
     loop_data_t *data_ptr;
-    /*
-       if we don't yet have the default loop, or it has been destroyed, let's
-       ask libuv to give us a new one and set it up.
-    */
-    if (_default_loop && loop->data && SvROK(loop->data)) {
-        /* We have a complete loop */
+    if (loop_complete(_default_loop)) {
         return _default_loop;
     }
+
     /* We either don't have a good loop, or we have one without data */
-    data_ptr = loop_data_init();
+    data_ptr = loop_data_init(aTHX);
     _default_loop = uv_default_loop();
     if (!_default_loop) {
         Safefree(data_ptr);
         croak("Error getting a new default loop");
     }
-    data_ptr->self = sv_bless(
-        newRV_noinc(newSViv(PTR2IV(_default_loop))),
-        gv_stashpv("UV::Loop", GV_ADD)
-    );
+    _default_loop->data = NULL;
+    data_ptr->self = newSV(0);
+    sv_setref_pv(data_ptr->self, "UV::Loop", _default_loop);
     data_ptr->is_default = 1;
     _default_loop->data = data_ptr;
     return _default_loop;
@@ -120,17 +128,14 @@ PROTOTYPES: ENABLE
 SV *p5uv_loop(...)
     ALIAS:
         UV::default_loop = 1
-    PPCODE:
+    CODE:
+    {
         uv_loop_t *loop = loop_singleton(aTHX);
-        loop_data_t *data_ptr = (loop_data_t *)(loop->data);
         PERL_UNUSED_VAR(ix);
-        if (loop && data_ptr && SvROK(data_ptr->self)) {
-            PUSHs((SV *)(data_ptr->self));
-        }
-        else {
-            croak("Cannot get information about the default loop");
-            PUSHs(sv_newmortal());
-        }
+        RETVAL = newSVsv(((loop_data_t *)(loop->data))->self);
+    }
+    OUTPUT:
+    RETVAL
 ```
 
 ### UV::Loop NAMESPACE ACCESSORS
@@ -145,15 +150,12 @@ PROTOTYPES: ENABLE
 SV *p5uv_loop_default(...)
     ALIAS:
         UV::Loop::default_loop = 1
-    PPCODE:
+    CODE:
+    {
         uv_loop_t *loop = loop_singleton(aTHX);
-        loop_data_t *data_ptr = (loop_data_t *)(loop->data);
         PERL_UNUSED_VAR(ix);
-        if (loop && data_ptr && SvROK(data_ptr->self)) {
-            PUSHs((SV *)(data_ptr->self));
-        }
-        else {
-            croak("Cannot get information about the default loop");
-            PUSHs(sv_newmortal());
-        }
+        RETVAL = newSVsv(((loop_data_t *)(loop->data))->self);
+    }
+    OUTPUT:
+    RETVAL
 ```
