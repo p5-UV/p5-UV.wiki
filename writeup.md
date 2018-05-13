@@ -60,6 +60,13 @@ sv_setref_pv(data_ptr->self, "UV::Loop", loop);
 loop->data = data_ptr;
 ```
 
+## SCOPES
+
+The difference between the singleton (default loop) and the constructor
+(non- default) loops will be that we push the singleton object onto the stack
+and it's not destructed until the end of the application. New non-default
+loops should be mortal and should die when their scope exits.
+
 ## DEFAULT LOOP SINGLETON
 
 We store a global variable ```_default_loop``` but we never use the variable directly, we use: ```loop_singleton(aTHX)```
